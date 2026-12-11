@@ -43,6 +43,9 @@ select:
     then:
     - script.execute: generate_filament_brand_code
     - script.execute: generate_filament_temperatures
+    - text.set:            # a preset belongs to one filament: clear it on change
+        id: filament_preset_code
+        value: ""
     - script.execute: preview_rfid_data
 - platform: template
   name: "Filament Variant"
@@ -86,6 +89,9 @@ select:
     then:
     - script.execute: generate_filament_brand_code
     - script.execute: generate_filament_temperatures
+    - text.set:            # a preset belongs to one filament: clear it on change
+        id: filament_preset_code
+        value: ""
     - script.execute: preview_rfid_data
 - platform: template
   name: "Filament Color"
@@ -276,6 +282,25 @@ number:
         char hexStr[3];
         sprintf(hexStr, "%02X", (int)id(filament_alpha_int).state);     
         id(filament_alpha).publish_state(hexStr);
+  on_value:
+    then:
+    - script.execute: preview_rfid_data
+text:
+# Optional Bambu/Orca filament preset code (e.g. an Orca user preset's
+# filament_id like P9e57294). Written to tags as "tray_info_idx" and sent to
+# the printer in place of the Filament Brand Code. Leave blank for the default.
+- platform: template
+  name: "Filament Preset Code"
+  id: filament_preset_code
+  state_topic:
+  icon: mdi:tag-text-outline
+  optimistic: true
+  mode: text
+  max_length: 16
+  initial_value: ""
+  web_server:
+    sorting_group_id: sorting_group_filament_settings
+    sorting_weight: 115
   on_value:
     then:
     - script.execute: preview_rfid_data

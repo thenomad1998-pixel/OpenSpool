@@ -22,6 +22,9 @@ script:
           root["min_temp"] = id(filament_min_temp).state;
           root["max_temp"] = id(filament_max_temp).state;
           root["type"] = id(filament_type).state.c_str();
+          if (!id(filament_preset_code).state.empty()) {
+            root["tray_info_idx"] = id(filament_preset_code).state.c_str();
+          }
 
           std::string output;
           serializeJsonPretty(doc, output);
@@ -99,8 +102,8 @@ script:
               auto print = root["print"].to<JsonObject>();
               print["sequence_id"] = "0";
               print["command"] = "ams_filament_setting";
-              print["ams_id"] = 255; //TODO: support multiple AMS
-              print["tray_id"] = 254; //TODO: support multiple trays
+              print["ams_id"] = id(slot_ams);
+              print["tray_id"] = id(slot_tray);
               if (id(filament_include_alpha).state == true){
                 print["tray_color"] = id(filament_color_hexaa).state;
               }
@@ -112,7 +115,11 @@ script:
               print["nozzle_temp_max"] = uint16_t(id(filament_max_temp).state);
               print["tray_type"] = id(filament_type).state.c_str();
               print["setting_id"] = "";
-              print["tray_info_idx"] = id(filament_brand_code).state.c_str();
+              if (!id(filament_preset_code).state.empty()) {
+                print["tray_info_idx"] = id(filament_preset_code).state.c_str();
+              } else {
+                print["tray_info_idx"] = id(filament_brand_code).state.c_str();
+              }
               print["tray_type"] = id(filament_type).state.c_str();
               //print["tray_sub_brands"] = "TPU"; //TODO: support sub brands
 

@@ -146,7 +146,20 @@ namespace bambulabs
         print["nozzle_temp_max"] = uint16_t(doc_in["max_temp"]); // if not string or int, will fall back to 0
         print["tray_type"] = doc_in["type"];
         print["setting_id"] = "";
-        print["tray_info_idx"] = get_bambu_code(doc_in["type"], doc_in["brand"]);
+        // Optional extension (not in the OpenSpool spec): a tag may carry its own
+        // Bambu/Orca filament preset code in "tray_info_idx" (e.g. "GFL99" or a
+        // user preset id). It overrides the type/brand lookup; readers that don't
+        // know the field ignore it.
+        std::string preset = doc_in["tray_info_idx"].is<const char *>() ? doc_in["tray_info_idx"].as<std::string>() : "";
+        if (!preset.empty() && preset.length() <= 16)
+        {
+            ESP_LOGI("bambu", "Using preset code from tag: %s", preset.c_str());
+            print["tray_info_idx"] = preset;
+        }
+        else
+        {
+            print["tray_info_idx"] = get_bambu_code(doc_in["type"], doc_in["brand"]);
+        }
         // print["tray_sub_brands"] = doc_in["sub_brand"]; //TODO: support sub brands if needed
 
         std::string result;

@@ -1,0 +1,124 @@
+---
+# AMS slot picker for a single-reader OpenSpool.
+# Short press on the external switch (${button_pin} to GND) steps through the slots;
+# the LED shows the selected slot. Hold 10 s for a factory reset.
+#
+#   AMS 1 = red, AMS 2 = green, AMS 3 = blue, AMS 4 = yellow, External = white
+#   Valid tag: LED blinks the slot colour 3 times. Not an OpenSpool tag: magenta for 1 s.
+
+globals:
+- id: slot_ams
+  type: int
+  initial_value: "0"
+- id: slot_tray
+  type: int
+  initial_value: "0"
+
+select:
+- platform: template
+  name: "AMS Slot"
+  id: ams_slot
+  icon: mdi:tray-full
+  optimistic: true
+  restore_value: true
+  initial_option: "AMS 1"
+  options:
+  - "AMS 1"
+  - "AMS 2"
+  - "AMS 3"
+  - "AMS 4"
+  - "External"
+  web_server:
+    sorting_group_id: sorting_group_printer_settings
+  on_value:
+    then:
+    - lambda: |-
+        if (i < 4) {
+          id(slot_ams) = 0;      // first AMS
+          id(slot_tray) = i;     // tray 0-3
+        } else {
+          id(slot_ams) = 255;    // external spool holder
+          id(slot_tray) = 254;
+        }
+        ESP_LOGI("slot", "Selected %s (ams_id=%d, tray_id=%d)", x.c_str(), id(slot_ams), id(slot_tray));
+    - script.execute: show_slot_color
+
+binary_sensor:
+- platform: gpio
+  name: "Slot Button"
+  id: slot_button
+  internal: true
+  pin:
+    number: ${button_pin}
+    mode: INPUT_PULLUP
+    inverted: true
+  filters:
+  - delayed_on_off: 20ms   # debounce
+  on_multi_click:
+  - timing:
+    - ON for at most 1s
+    - OFF for at least 50ms
+    then:
+    - select.next:
+        id: ams_slot
+        cycle: true
+  - timing:
+    - ON for at least 10s
+    then:
+    - logger.log: "Slot button held 10 s: factory reset"
+    - button.press: factory_reset_openspool
+
+button:
+- platform: factory_reset
+  name: "Factory Reset"
+  id: factory_reset_openspool
+  internal: true
+
+script:
+- id: show_slot_color
+  mode: restart
+  then:
+  - lambda: |-
+      // The saved slot is restored during setup, before the LED driver exists;
+      // touching the light then crashes. on_boot shows the colour once ready.
+      if (!id(neopixel_light)->is_ready()) return;
+      float r = 1, g = 1, b = 1;
+      switch (id(ams_slot).active_index().value_or(0)) {
+        case 0: r = 1; g = 0; b = 0; break;   // AMS 1 red
+        case 1: r = 0; g = 1; b = 0; break;   // AMS 2 green
+        case 2: r = 0; g = 0; b = 1; break;   // AMS 3 blue
+        case 3: r = 1; g = 1; b = 0; break;   // AMS 4 yellow
+        default: r = 1; g = 1; b = 1; break;  // External white
+      }
+      auto call = id(neopixel_light).turn_on();
+      call.set_effect("None");
+      call.set_rgb(r, g, b);
+      call.set_brightness(0.5);
+      call.set_transition_length(0);
+      call.perform();
+
+- id: tag_ok
+  mode: restart
+  then:
+  - repeat:
+      count: 3
+      then:
+      - light.turn_off:
+          id: neopixel_light
+          transition_length: 0s
+      - delay: 150ms
+      - script.execute: show_slot_color
+      - delay: 150ms
+
+- id: tag_bad
+  mode: restart
+  then:
+  - light.turn_on:
+      id: neopixel_light
+      red: 100%
+      green: 0%
+      blue: 100%
+      brightness: 50%
+      transition_length: 0s
+  - delay: 1s
+  - script.execute: show_slot_color

@@ -1,0 +1,42 @@
+# OpenSpool for the ESP32-S3 SuperMini, with an AMS slot picker switch.
+# Changes from stock OpenSpool are listed in README.md.
+#
+#   PN532 (SPI, direct):  SCK GPIO12, MISO GPIO13, MOSI GPIO11, SS GPIO10
+#   RGB LED (WS2812):     DIN via level shifter from GPIO9
+#   Slot switch:          GPIO8 to GND
+#
+# Build and flash with ESPHome 2025.8.1, the version OpenSpool pins (newer
+# ESPHome removed APIs OpenSpool uses):
+#   esphome run supermini.yaml
+# On Windows, if the build fails on long paths, clone to a short folder or add
+# "build_path: C:/esphome-build/openspool" under esphome: below.
+esphome:
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 4MB
+
+substitutions:
+  # Shown as the firmware version in the web UI, marking this as a modified build
+  version: "1.21.2-supermini"
+  hide_ams_sensors: 'true'
+  led_pin: GPIO9
+  led_count: '1'
+  button_pin: GPIO8
+  spi2_type: SPI2
+  spi2_clk_pin: GPIO12
+  spi2_miso_pin: GPIO13
+  spi2_mosi_pin: GPIO11
+  rfid0_spi_interface: SPI2
+  rfid0_ss_pin: GPIO10
+
+# Home Wi-Fi (2.4 GHz only) from secrets.yaml. The OpenSpool hotspot still
+# comes up as a fallback if this network can't be reached.
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+packages:
+  openspool: !include common-supermini.yaml
+  slot_picker: !include conf.d/slot_picker.yaml
