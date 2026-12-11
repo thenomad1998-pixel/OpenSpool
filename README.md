@@ -4,6 +4,13 @@
 </p>
 
 
+> [!NOTE]
+> **This fork adds an ESP32-S3 SuperMini build with Bambu X2D support.** It has a
+> switch-and-LED AMS slot picker, works with the X2D's newer TLS certificate, and lets
+> tags load your own slicer presets.
+> See **[firmware/README.md](firmware/README.md)** for wiring, build steps and every
+> change from upstream. The rest of this page is upstream OpenSpool's README.
+
 # OpenSpool
 **Your filament wants to be free**
 
