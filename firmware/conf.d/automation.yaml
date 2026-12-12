@@ -104,6 +104,7 @@ script:
               print["command"] = "ams_filament_setting";
               print["ams_id"] = id(slot_ams);
               print["tray_id"] = id(slot_tray);
+              print["slot_id"] = id(slot_ams) >= 254 ? 0 : id(slot_tray);
               if (id(filament_include_alpha).state == true){
                 print["tray_color"] = id(filament_color_hexaa).state;
               }

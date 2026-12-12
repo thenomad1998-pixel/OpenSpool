@@ -3,7 +3,7 @@
 # Short press on the external switch (${button_pin} to GND) steps through the slots;
 # the LED shows the selected slot. Hold 10 s for a factory reset.
 #
-#   AMS 1 = red, AMS 2 = green, AMS 3 = blue, AMS 4 = yellow, External = white
+#   AMS 1 = red, AMS 2 = green, AMS 3 = blue, AMS 4 = yellow, External (left nozzle) = white
 #   Valid tag: LED blinks the slot colour 3 times. Not an OpenSpool tag: magenta for 1 s.
 
 globals:
@@ -37,7 +37,10 @@ select:
           id(slot_ams) = 0;      // first AMS
           id(slot_tray) = i;     // tray 0-3
         } else {
-          id(slot_ams) = 255;    // external spool holder
+          // External spool on the LEFT nozzle. On dual-nozzle printers (X2D/H2D)
+          // ams_id 254 is the left (deputy) holder and 255 the right (main) one;
+          // Bambu Studio always sends tray_id 254 for either.
+          id(slot_ams) = 254;
           id(slot_tray) = 254;
         }
         ESP_LOGI("slot", "Selected %s (ams_id=%d, tray_id=%d)", x.c_str(), id(slot_ams), id(slot_tray));

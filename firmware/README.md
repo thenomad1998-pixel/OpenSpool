@@ -41,7 +41,7 @@ code and serial number are entered on the device's web page.
 ## Using it
 
 - **Short press** (under 1 s): next slot. The LED shows it: AMS 1 red, AMS 2 green,
-  AMS 3 blue, AMS 4 yellow, External white. The slot is also an **AMS Slot** dropdown
+  AMS 3 blue, AMS 4 yellow, External white (the left nozzle's external spool). The slot is also an **AMS Slot** dropdown
   on the web page, and it's remembered across reboots.
 - **Hold 10 s**: factory reset.
 - **Tap a tag**: it's sent to the selected slot. LED blinks the slot colour 3 times;

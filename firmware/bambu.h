@@ -134,6 +134,7 @@ namespace bambulabs
         print["command"] = "ams_filament_setting";
         print["ams_id"] = ams_id;
         print["tray_id"] = ams_tray;
+        print["slot_id"] = ams_id >= 254 ? 0 : ams_tray; // external spools use slot 0
         if (doc_in["color_hex"].as<std::string>().length() == 6)
         {
             print["tray_color"] = doc_in["color_hex"].as<std::string>() + "FF";
