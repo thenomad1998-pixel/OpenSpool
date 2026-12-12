@@ -61,6 +61,17 @@ An Orca user preset's code is its `filament_id`, in
 `%APPDATA%\OrcaSlicer\user\<id>\filament\base\<preset>.json`. Recreating a preset gives
 it a new ID. Stock OpenSpool readers ignore the field and use the generic preset.
 
+### Writing a tag from JSON
+
+Instead of filling in the dropdowns, paste a tag's JSON (like the example above) into
+**Tag JSON** on the web page, press **Write Tag JSON**, then tap the tag. The field keeps
+its contents, so you can write several spools of the same filament in a row.
+
+The JSON is checked before anything is written. It must parse, contain
+`"protocol":"openspool"`, and have `type`, `color_hex` and `brand`. If the check fails,
+the LED flashes magenta and the web page's log says why. On success the LED blinks the
+slot colour 3 times. Up to 255 characters fit in the field.
+
 ## Hardware tests
 
 Before flashing OpenSpool, `hardware-tests/` checks each part on its own, using PlatformIO:
@@ -92,7 +103,7 @@ Run one with `pio run -t upload -t monitor` from its folder.
 | `secrets.yaml.example` | Template for `secrets.yaml` (which git ignores) |
 | `hardware-tests/` | PlatformIO sketches to check the reader, LED and switch one at a time |
 | `common-supermini.yaml` | Copy of `common.yaml` using the slot-aware reader and showing the slot colour after boot |
-| `conf.d/pn532_rfid-slot.yaml` | Copy of `pn532_rfid-solo.yaml`: sends tags to the selected slot, slot-colour LED feedback, preset code in Write NFC |
+| `conf.d/pn532_rfid-slot.yaml` | Copy of `pn532_rfid-solo.yaml`: sends tags to the selected slot, slot-colour LED feedback, preset code in Write NFC, **Tag JSON** field and **Write Tag JSON** button |
 | `conf.d/slot_picker.yaml` | AMS Slot dropdown, GPIO8 switch, slot colours, factory reset on 10 s hold |
 
 **Unused upstream files** are kept as they were, so merging upstream updates stays easy: `common.yaml`, `openspool-mini.yaml`, `openspool-ams.yaml`, the
