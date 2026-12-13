@@ -87,29 +87,37 @@ pn532_spi:
         id(rfid_reader_spi_0_tag_parsed).publish_state(true);
         id(rfid_reader_spi_0_tag_is_openspool).publish_state(is_valid_openspool);
 
-        // Set LED color
-        if (is_valid_openspool) {
-          id(tag_ok).execute();
-          //TODO: Generate and send MQTT message here
-          if (!payload.empty()) {
-          }
-        } else {
+        // Not an OpenSpool tag: magenta now. A valid tag blinks OK only once the
+        // printer has the filament (below).
+        if (!is_valid_openspool) {
           id(tag_bad).execute();
         }
     - if:
         condition:
           and:
-          - mqtt.connected
           - lambda: 'return id(filament_raw_data0).state != "";'
           - lambda: 'return id(filament_raw_data0).state != "{}";'
           - binary_sensor.is_on: rfid_reader_spi_0_tag_is_openspool
           - binary_sensor.is_on: rfid_reader_spi_0_tag_parsed
         then:
-        - mqtt.publish:
-            topic: !lambda 'return "device/" + id(bambu_serial_number).state + "/request";'
-            # AMS and tray come from the slot picker (conf.d/slot_picker.yaml):
-            # AMS 1-4 = ams 0, tray 0-3; External = ams 255, tray 254
-            payload: !lambda "return bambulabs::generate_mqtt_payload( id(filament_raw_data0).state, id(slot_ams), id(slot_tray) );"
+        # AMS and tray come from the slot picker (conf.d/slot_picker.yaml):
+        # AMS 1-4 = ams 0, tray 0-3; External = ams 254 (left nozzle), tray 254
+        - lambda: 'id(printer_payload) = bambulabs::generate_mqtt_payload(id(filament_raw_data0).state, id(slot_ams), id(slot_tray));'
+        - if:
+            condition:
+              lambda: 'return id(printer_payload).empty();'
+            then:
+            - script.execute: tag_bad
+            else:
+            - script.execute: send_to_printer
+            - script.wait: send_to_printer
+            - if:
+                condition:
+                  lambda: 'return id(printer_send_ok);'
+                then:
+                - script.execute: tag_ok
+                else:
+                - script.execute: tag_bad
 text_sensor:
 - platform: template
   name: "NFC Raw Data"

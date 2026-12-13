@@ -94,10 +94,7 @@ script:
             }
           # TODO: Check if mqtt is enabled once this is merged: https://github.com/esphome/esphome/pull/7716
       then:
-      - mqtt.publish:
-          # topic: device/${bambu_serial_number}/request
-          topic: !lambda 'return "device/" + id(bambu_serial_number).state + "/request";'
-          payload: !lambda |-
+      - lambda: |-
             auto data = json::build_json([=](JsonObject root) {
               auto print = root["print"].to<JsonObject>();
               print["sequence_id"] = "0";
@@ -126,7 +123,8 @@ script:
 
             });
             ESP_LOGI("main", "Publishing %s", data.c_str());
-            return data;
+            id(printer_payload) = data;
+      - script.execute: send_to_printer
 - id: generate_filament_brand_code # TODO: Replace with filament_mappings()
   then:
   - lambda: |-

@@ -44,8 +44,12 @@ text:
             level: info
             format: "Connecting to Bambu printer"
         - delay: 2s
-        - mqtt.enable:
-            id: bambu_mqtt
+        - if:
+            condition:
+              lambda: 'return ${mqtt_keep_connected};'
+            then:
+            - mqtt.enable:
+                id: bambu_mqtt
         else:
         - logger.log:
             level: info
@@ -80,8 +84,12 @@ text:
             level: info
             format: "Connecting to Bambu printer"
         - delay: 2s
-        - mqtt.enable:
-            id: bambu_mqtt
+        - if:
+            condition:
+              lambda: 'return ${mqtt_keep_connected};'
+            then:
+            - mqtt.enable:
+                id: bambu_mqtt
         else:
         - logger.log:
             level: info
@@ -113,8 +121,12 @@ text:
             level: info
             format: "Connecting to Bambu printer"
         - delay: 2s
-        - mqtt.enable:
-            id: bambu_mqtt
+        - if:
+            condition:
+              lambda: 'return ${mqtt_keep_connected};'
+            then:
+            - mqtt.enable:
+                id: bambu_mqtt
         else:
         - logger.log:
             level: info

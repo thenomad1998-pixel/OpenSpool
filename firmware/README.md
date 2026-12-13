@@ -44,8 +44,12 @@ code and serial number are entered on the device's web page.
   AMS 3 blue, AMS 4 yellow, External white (the left nozzle's external spool). The slot is also an **AMS Slot** dropdown
   on the web page, and it's remembered across reboots.
 - **Hold 10 s**: factory reset.
-- **Tap a tag**: it's sent to the selected slot. LED blinks the slot colour 3 times;
-  magenta for 1 s means it isn't an OpenSpool tag.
+- **Tap a tag**: it's sent to the selected slot. The reader connects to the printer
+  only for the send (2–3 s), then disconnects, so it doesn't use up one of the
+  printer's LAN connections that slicers need. The LED blinks the slot colour 3 times
+  once the printer has it; magenta for 1 s means it isn't an OpenSpool tag or the
+  printer couldn't be reached. The web page's **MQTT Connection** is normally off.
+  Set `mqtt_keep_connected: 'true'` in `supermini.yaml` to stay connected instead.
 
 ### Tags with your own slicer preset
 
@@ -77,11 +81,11 @@ Run one with `pio run -t upload -t monitor` from its folder.
 
 | File | Change |
 |---|---|
-| `conf.d/mqtt_bambu_lan.yaml` | Also trusts **BBL Device CA N6-V2** (under BBL CA2 RSA), the CA newer printers such as the X2D use. Without it the connection fails with TLS error `0x2700`. |
-| `conf.d/bambu_printer.yaml` | **X2D** added to Printer Model (at the end, so saved choices don't shift). The setting is still unused by OpenSpool itself. |
+| `conf.d/mqtt_bambu_lan.yaml` | Also trusts **BBL Device CA N6-V2** (under BBL CA2 RSA), the CA newer printers such as the X2D use. Without it the connection fails with TLS error `0x2700`. New `mqtt_keep_connected` option (default `'true'`, stock behaviour) and a `send_to_printer` script that, when it's `'false'`, connects only while sending. |
+| `conf.d/bambu_printer.yaml` | **X2D** added to Printer Model (at the end, so saved choices don't shift). The setting is still unused by OpenSpool itself. Only connects on setting changes when `mqtt_keep_connected` is `'true'`. |
 | `bambu.h` | A tag's optional `tray_info_idx` overrides the type/brand preset lookup. |
 | `conf.d/filament.yaml` | New **Filament Preset Code** field. It clears when type or brand changes, so it can't carry over to another filament. |
-| `conf.d/automation.yaml` | NFC Preview and Upload Settings include the preset code; Upload Settings sends to the selected slot instead of the external spool. |
+| `conf.d/automation.yaml` | NFC Preview and Upload Settings include the preset code; Upload Settings sends to the selected slot instead of the external spool, through `send_to_printer`. |
 | `conf.d/led-external.yaml` | Adds the missing **Breathing Green** effect that a script referenced (newer ESPHome rejects the config without it). |
 
 **New files** (this board and the slot picker):

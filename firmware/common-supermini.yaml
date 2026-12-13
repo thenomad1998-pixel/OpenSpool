@@ -3,6 +3,10 @@ preferences:
   flash_write_interval: 3sec
 substitutions:
   name: openspool
+  # 'true' (stock): stay connected to the printer all the time.
+  # 'false': connect only while sending a filament, then disconnect, which frees
+  # one of the printer's few LAN connection slots for the slicer and other tools.
+  mqtt_keep_connected: 'true'
 esphome:
   name: ${name}
   name_add_mac_suffix: true
@@ -57,9 +61,7 @@ esphome:
         then:
         - logger.log:
             level: info
-            format: "Connecting to Bambu printer"
-        - mqtt.enable:
-            id: bambu_mqtt
+            format: "Printer set; connecting only when sending a filament"
         else:
         - logger.log:
             level: info

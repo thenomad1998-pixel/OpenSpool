@@ -153,3 +153,53 @@ binary_sensor:
 #     id: mysensor
 #     topic: testtopic/1234
 #     state_topic: # Don't post update to MQTT
+
+globals:
+- id: printer_payload
+  type: std::string
+  initial_value: '""'
+- id: printer_send_ok
+  type: bool
+  initial_value: "false"
+
+script:
+# Sends printer_payload to the printer's request topic. With mqtt_keep_connected
+# 'false' it connects first and disconnects afterwards. printer_send_ok says
+# whether it went out.
+- id: send_to_printer
+  mode: queued
+  max_runs: 3
+  then:
+  - lambda: 'id(printer_send_ok) = false;'
+  - if:
+      condition:
+        lambda: 'return !${mqtt_keep_connected} && !id(bambu_mqtt)->is_connected();'
+      then:
+      - logger.log: "Connecting to printer to send filament"
+      - mqtt.enable:
+          id: bambu_mqtt
+  - wait_until:
+      condition:
+        mqtt.connected:
+      timeout: 15s
+  - if:
+      condition:
+        mqtt.connected:
+      then:
+      - mqtt.publish:
+          topic: !lambda 'return "device/" + id(bambu_serial_number).state + "/request";'
+          payload: !lambda 'return id(printer_payload);'
+      - lambda: |-
+          id(printer_send_ok) = true;
+          ESP_LOGI("printer", "Sent %s", id(printer_payload).c_str());
+      - delay: 1500ms   # let the message go out before disconnecting
+      else:
+      - logger.log:
+          level: error
+          format: "Could not reach the printer over MQTT; filament not sent"
+  - if:
+      condition:
+        lambda: 'return !${mqtt_keep_connected};'
+      then:
+      - mqtt.disable:
+          id: bambu_mqtt
