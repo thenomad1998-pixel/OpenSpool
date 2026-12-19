@@ -88,6 +88,67 @@ mqtt:
   - logger.log:
       level: info
       format: "Connected to printer over MQTT!"
+  # Ask for a full status so the AMS units and trays get logged once.
+  - lambda: 'id(ams_log_pending) = true;'
+  - script.execute: request_pushall
+  # Log the printer's replies: answers to our commands, and the AMS units and
+  # trays it reports (once after connecting and once after each send).
+  on_message:
+  - topic: device/+/report
+    then:
+    - lambda: |-
+        const std::string &msg = x;
+        bool is_status = msg.find("\"push_status\"") != std::string::npos;
+        if (!is_status) {
+          if (msg.find("\"command\"") != std::string::npos && msg.size() < 1500) {
+            ESP_LOGI("printer", "Reply: %s", msg.c_str());
+          }
+          // The printer's answer to a filament setting: success or fail.
+          if (msg.find("\"ams_filament_setting\"") != std::string::npos) {
+            id(setting_result) = msg.find("\"result\":\"success\"") != std::string::npos ? 1 : 2;
+          }
+          return;
+        }
+        // Which trays of the first AMS hold filament: print.ams.tray_exist_bits,
+        // a hex bitmask with bit N = tray N of AMS 0.
+        size_t bits_at = msg.find("\"tray_exist_bits\":\"");
+        if (bits_at != std::string::npos) {
+          long bits = strtol(msg.c_str() + bits_at + 19, nullptr, 16);
+          if (bits != id(tray_exist_bits)) {
+            ESP_LOGI("printer", "Loaded trays changed: 0x%lx -> 0x%lx", (long) id(tray_exist_bits), bits);
+            id(tray_exist_bits) = bits;
+          }
+          if (id(pending_since) != 0 && id(pending_ams) == 0 && ((bits >> id(pending_tray)) & 1)) {
+            id(send_pending).execute();
+          }
+        }
+        if (!id(ams_log_pending) || msg.find("\"ams\"") == std::string::npos) return;
+        JsonDocument filter;
+        filter["print"]["ams"]["ams"][0]["id"] = true;
+        filter["print"]["ams"]["ams"][0]["info"] = true;
+        filter["print"]["ams"]["ams"][0]["tray"][0]["id"] = true;
+        filter["print"]["ams"]["ams"][0]["tray"][0]["tray_type"] = true;
+        filter["print"]["ams"]["ams"][0]["tray"][0]["tray_info_idx"] = true;
+        filter["print"]["ams"]["ams"][0]["tray"][0]["tray_color"] = true;
+        filter["print"]["ams"]["ams_exist_bits"] = true;
+        JsonDocument doc;
+        DeserializationError err = deserializeJson(doc, msg, DeserializationOption::Filter(filter));
+        if (err) {
+          ESP_LOGW("printer", "Status not parsed (%s, %u bytes)", err.c_str(), (unsigned) msg.size());
+          return;
+        }
+        JsonArray units = doc["print"]["ams"]["ams"].as<JsonArray>();
+        if (units.isNull() || units.size() == 0) return;
+        id(ams_log_pending) = false;
+        ESP_LOGI("printer", "Printer reports %u AMS unit(s), ams_exist_bits=%s", (unsigned) units.size(),
+                 doc["print"]["ams"]["ams_exist_bits"] | "?");
+        for (JsonObject u : units) {
+          ESP_LOGI("printer", "AMS id=%s info=%s", u["id"] | "?", u["info"] | "?");
+          for (JsonObject t : u["tray"].as<JsonArray>()) {
+            ESP_LOGI("printer", "  tray %s: type=%s idx=%s color=%s", t["id"] | "?", t["tray_type"] | "-",
+                     t["tray_info_idx"] | "-", t["tray_color"] | "-");
+          }
+        }
   on_disconnect:
   - logger.log:
       level: info
@@ -161,6 +222,30 @@ globals:
 - id: printer_send_ok
   type: bool
   initial_value: "false"
+- id: ams_log_pending
+  type: bool
+  initial_value: "false"
+# Loaded trays of AMS 0 from the printer's status (-1 = not known yet).
+- id: tray_exist_bits
+  type: long
+  initial_value: "-1"
+# Printer's answer to the last filament setting: 0 none, 1 success, 2 fail.
+- id: setting_result
+  type: int
+  initial_value: "0"
+# A scanned filament waiting for its AMS slot to be loaded (pending_since 0 = none).
+- id: pending_payload
+  type: std::string
+  initial_value: '""'
+- id: pending_ams
+  type: int
+  initial_value: "0"
+- id: pending_tray
+  type: int
+  initial_value: "0"
+- id: pending_since
+  type: uint32_t
+  initial_value: "0"
 
 script:
 # Sends printer_payload to the printer's request topic. With mqtt_keep_connected
@@ -186,13 +271,24 @@ script:
       condition:
         mqtt.connected:
       then:
+      - lambda: 'id(setting_result) = 0;'
       - mqtt.publish:
           topic: !lambda 'return "device/" + id(bambu_serial_number).state + "/request";'
           payload: !lambda 'return id(printer_payload);'
+      - lambda: 'ESP_LOGI("printer", "Sent %s", id(printer_payload).c_str());'
+      # Wait for the printer's answer. No answer counts as sent, as before.
+      - wait_until:
+          condition:
+            lambda: 'return id(setting_result) != 0;'
+          timeout: 5s
       - lambda: |-
-          id(printer_send_ok) = true;
-          ESP_LOGI("printer", "Sent %s", id(printer_payload).c_str());
-      - delay: 1500ms   # let the message go out before disconnecting
+          id(printer_send_ok) = id(setting_result) != 2;
+          if (id(setting_result) == 1) ESP_LOGI("printer", "Printer accepted the filament");
+          else if (id(setting_result) == 2) ESP_LOGW("printer", "Printer refused the filament");
+          else ESP_LOGW("printer", "No answer from the printer; assuming it was set");
+      # Log the AMS trays again from a fresh status, to see if the send took.
+      - lambda: 'id(ams_log_pending) = true;'
+      - script.execute: request_pushall
       else:
       - logger.log:
           level: error
@@ -203,3 +299,81 @@ script:
       then:
       - mqtt.disable:
           id: bambu_mqtt
+
+# Asks the printer for a full status report (read-only).
+- id: request_pushall
+  then:
+  - mqtt.publish:
+      topic: !lambda 'return "device/" + id(bambu_serial_number).state + "/request";'
+      payload: '{"pushing":{"sequence_id":"0","command":"pushall"}}'
+
+# Holds the scanned filament (printer_payload) until the printer reports the
+# selected AMS slot loaded; AMS slots refuse filament settings while empty.
+- id: hold_for_load
+  then:
+  - lambda: |-
+      id(pending_payload) = id(printer_payload);
+      id(pending_ams) = id(slot_ams);
+      id(pending_tray) = id(slot_tray);
+      id(pending_since) = millis();
+      if (id(pending_since) == 0) id(pending_since) = 1;
+      ESP_LOGI("printer", "AMS slot %d is empty: holding the filament until it's loaded (2 min)", id(slot_tray) + 1);
+  - script.execute: pending_led
+  - script.execute: request_pushall
+
+# Sends the held filament once its slot is loaded.
+- id: send_pending
+  mode: single
+  then:
+  - logger.log: "Slot loaded: sending the held filament in 4 s"
+  - delay: 4s   # let the AMS finish loading first
+  - if:
+      condition:
+        lambda: 'return id(pending_since) != 0;'
+      then:
+      - lambda: |-
+          id(printer_payload) = id(pending_payload);
+          id(pending_since) = 0;
+      - script.execute: send_to_printer
+      - script.wait: send_to_printer
+      - if:
+          condition:
+            lambda: 'return id(printer_send_ok);'
+          then:
+          - script.execute: tag_ok
+          else:
+          - script.execute: tag_bad
+
+# Slow blink of the slot colour while a filament is held.
+- id: pending_led
+  mode: restart
+  then:
+  - while:
+      condition:
+        lambda: 'return id(pending_since) != 0;'
+      then:
+      - light.turn_off:
+          id: neopixel_light
+          transition_length: 300ms
+      - delay: 600ms
+      - script.execute: show_slot_color
+      - delay: 600ms
+
+interval:
+# While a filament is held: ask for a fresh status every 15 s, give up after 2 min.
+- interval: 15s
+  then:
+  - if:
+      condition:
+        lambda: 'return id(pending_since) != 0;'
+      then:
+      - if:
+          condition:
+            lambda: 'return millis() - id(pending_since) > 120000;'
+          then:
+          - lambda: |-
+              id(pending_since) = 0;
+              ESP_LOGW("printer", "Slot never loaded; dropped the held filament");
+          - script.execute: tag_bad
+          else:
+          - script.execute: request_pushall

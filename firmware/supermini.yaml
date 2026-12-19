@@ -30,9 +30,10 @@ substitutions:
   spi2_mosi_pin: GPIO11
   rfid0_spi_interface: SPI2
   rfid0_ss_pin: GPIO10
-  # Connect to the printer only while sending a scanned filament, so the reader
-  # doesn't hold one of the printer's LAN connection slots (slicers need one).
-  mqtt_keep_connected: 'false'
+  # Stay connected to the printer all the time (stock behaviour). 'false' connects
+  # only while sending, but on the X2D the printer dropped the send and the
+  # MQTT client reconnected by itself after being disabled (2026-12-18).
+  mqtt_keep_connected: 'true'
 
 # Home Wi-Fi (2.4 GHz only) from secrets.yaml. The OpenSpool hotspot still
 # comes up as a fallback if this network can't be reached.

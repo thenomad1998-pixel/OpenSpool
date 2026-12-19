@@ -44,12 +44,18 @@ code and serial number are entered on the device's web page.
   AMS 3 blue, AMS 4 yellow, External white (the left nozzle's external spool). The slot is also an **AMS Slot** dropdown
   on the web page, and it's remembered across reboots.
 - **Hold 10 s**: factory reset.
-- **Tap a tag**: it's sent to the selected slot. The reader connects to the printer
-  only for the send (2–3 s), then disconnects, so it doesn't use up one of the
-  printer's LAN connections that slicers need. The LED blinks the slot colour 3 times
-  once the printer has it; magenta for 1 s means it isn't an OpenSpool tag or the
-  printer couldn't be reached. The web page's **MQTT Connection** is normally off.
-  Set `mqtt_keep_connected: 'true'` in `supermini.yaml` to stay connected instead.
+- **Tap a tag**: it's sent to the selected slot. The LED blinks the slot colour 3 times
+  once the printer answers success; magenta for 1 s means it isn't an OpenSpool tag,
+  the printer refused it, or the printer couldn't be reached.
+- **Tap first, then load**: an AMS slot refuses filament settings while it's empty.
+  If the printer reports the selected slot empty, the reader holds the filament (the
+  LED slowly blinks the slot colour) and sends it a few seconds after the spool is
+  loaded. It gives up after 2 minutes; a new tap replaces the held filament.
+- The reader stays connected to the printer (`mqtt_keep_connected: 'true'` in
+  `supermini.yaml`). `'false'` connects only while sending, but on the X2D the client
+  reconnected by itself after being disabled, so it isn't used.
+- The log shows the printer's replies to commands and, after connecting and after each
+  send, the AMS units and trays it reports.
 
 ### Tags with your own slicer preset
 
@@ -81,11 +87,11 @@ Run one with `pio run -t upload -t monitor` from its folder.
 
 | File | Change |
 |---|---|
-| `conf.d/mqtt_bambu_lan.yaml` | Also trusts **BBL Device CA N6-V2** (under BBL CA2 RSA), the CA newer printers such as the X2D use. Without it the connection fails with TLS error `0x2700`. New `mqtt_keep_connected` option (default `'true'`, stock behaviour) and a `send_to_printer` script that, when it's `'false'`, connects only while sending. |
+| `conf.d/mqtt_bambu_lan.yaml` | Also trusts **BBL Device CA N6-V2** (under BBL CA2 RSA), the CA newer printers such as the X2D use. Without it the connection fails with TLS error `0x2700`. New `mqtt_keep_connected` option (default `'true'`, stock behaviour) and a `send_to_printer` script that, when it's `'false'`, connects only while sending. Logs the printer's replies and AMS trays, tracks which AMS slots are loaded, and holds a scan for an empty slot until it's loaded. |
 | `conf.d/bambu_printer.yaml` | **X2D** added to Printer Model (at the end, so saved choices don't shift). The setting is still unused by OpenSpool itself. Only connects on setting changes when `mqtt_keep_connected` is `'true'`. |
 | `bambu.h` | A tag's optional `tray_info_idx` overrides the type/brand preset lookup. |
 | `conf.d/filament.yaml` | New **Filament Preset Code** field. It clears when type or brand changes, so it can't carry over to another filament. |
-| `conf.d/automation.yaml` | NFC Preview and Upload Settings include the preset code; Upload Settings sends to the selected slot instead of the external spool, through `send_to_printer`. |
+| `conf.d/automation.yaml` | NFC Preview and Upload Settings include the preset code; Upload Settings sends to the selected slot instead of the external spool, through `send_to_printer`. Filament types missing from the web page's preset table (PCTG, PP, PE, ...) use the `bambu.h` table instead of keeping the previous type's code. |
 | `conf.d/led-external.yaml` | Adds the missing **Breathing Green** effect that a script referenced (newer ESPHome rejects the config without it). |
 
 **New files** (this board and the slot picker):
@@ -96,7 +102,7 @@ Run one with `pio run -t upload -t monitor` from its folder.
 | `secrets.yaml.example` | Template for `secrets.yaml` (which git ignores) |
 | `hardware-tests/` | PlatformIO sketches to check the reader, LED and switch one at a time |
 | `common-supermini.yaml` | Copy of `common.yaml` using the slot-aware reader and showing the slot colour after boot |
-| `conf.d/pn532_rfid-slot.yaml` | Copy of `pn532_rfid-solo.yaml`: sends tags to the selected slot, slot-colour LED feedback, preset code in Write NFC |
+| `conf.d/pn532_rfid-slot.yaml` | Copy of `pn532_rfid-solo.yaml`: sends tags to the selected slot, slot-colour LED feedback, preset code in Write NFC; holds scans for empty AMS slots; ignores a failed re-read of a tag just read |
 | `conf.d/slot_picker.yaml` | AMS Slot dropdown, GPIO8 switch, slot colours, factory reset on 10 s hold |
 
 **Unused upstream files** are kept as they were, so merging upstream updates stays easy: `common.yaml`, `openspool-mini.yaml`, `openspool-ams.yaml`, the

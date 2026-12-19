@@ -263,7 +263,15 @@ script:
         }
       }
       else {
-        ESP_LOGE("main", "Unknown filament type: %s", id(filament_type).state.c_str());
+        // Types without a branch above (PCTG, PP, PE, HIPS, ...): use the same
+        // table tag scans use (bambu.h), so the previous type's code never
+        // carries over.
+        std::string code = bambulabs::get_bambu_code(id(filament_type).state, id(filament_brand).state);
+        if (code.empty()) {
+          ESP_LOGE("main", "Unknown filament type: %s", id(filament_type).state.c_str());
+        }
+        id(filament_brand_code).publish_state(code);
+        id(filament_sub_brand).publish_state(id(filament_type).state);
       }
 - id: generate_filament_temperatures
   then:

@@ -83,6 +83,21 @@ pn532_spi:
           ESP_LOGI("NFC", "Tag found without NDEF message");
         }
 
+        // The same tag seen again within 5 s (still on the reader, or a re-read
+        // after a glitch): don't send it again, and don't flash a failed re-read.
+        bool same_tag = x == id(last_tag_uid) && millis() - id(last_tag_ms) < 5000;
+        id(skip_send) = same_tag;
+        if (is_valid_openspool || same_tag) {
+          id(last_tag_uid) = x;
+          id(last_tag_ms) = millis();
+        }
+        if (same_tag && !is_valid_openspool) {
+          ESP_LOGD("NFC", "Re-read of the same tag failed; ignoring");
+          id(rfid_reader_spi_0_tag_parsed).publish_state(true);
+          id(rfid_reader_spi_0_tag_is_openspool).publish_state(false);
+          return;
+        }
+
         // Update states
         id(rfid_reader_spi_0_tag_parsed).publish_state(true);
         id(rfid_reader_spi_0_tag_is_openspool).publish_state(is_valid_openspool);
@@ -99,6 +114,7 @@ pn532_spi:
           - lambda: 'return id(filament_raw_data0).state != "{}";'
           - binary_sensor.is_on: rfid_reader_spi_0_tag_is_openspool
           - binary_sensor.is_on: rfid_reader_spi_0_tag_parsed
+          - lambda: 'return !id(skip_send);'
         then:
         # AMS and tray come from the slot picker (conf.d/slot_picker.yaml):
         # AMS 1-4 = ams 0, tray 0-3; External = ams 254 (left nozzle), tray 254
@@ -109,15 +125,32 @@ pn532_spi:
             then:
             - script.execute: tag_bad
             else:
-            - script.execute: send_to_printer
-            - script.wait: send_to_printer
+            # A new scan replaces any filament still held for loading.
+            - lambda: 'id(pending_since) = 0;'
             - if:
                 condition:
-                  lambda: 'return id(printer_send_ok);'
+                  # AMS slot the printer reports empty: hold until it's loaded.
+                  lambda: 'return id(slot_ams) < 254 && id(tray_exist_bits) >= 0 && !((id(tray_exist_bits) >> id(slot_tray)) & 1);'
                 then:
-                - script.execute: tag_ok
+                - script.execute: hold_for_load
                 else:
-                - script.execute: tag_bad
+                - script.execute: send_to_printer
+                - script.wait: send_to_printer
+                - if:
+                    condition:
+                      lambda: 'return id(printer_send_ok);'
+                    then:
+                    - script.execute: tag_ok
+                    else:
+                    - if:
+                        condition:
+                          # Refused, and we don't know the slot is loaded: maybe it's
+                          # empty, so hold and send when the printer reports it loaded.
+                          lambda: 'return id(slot_ams) < 254 && !(id(tray_exist_bits) >= 0 && ((id(tray_exist_bits) >> id(slot_tray)) & 1));'
+                        then:
+                        - script.execute: hold_for_load
+                        else:
+                        - script.execute: tag_bad
 text_sensor:
 - platform: template
   name: "NFC Raw Data"
@@ -325,3 +358,13 @@ button:
         else:
         - lambda: |-
             ESP_LOGI("rfid", "NFC Tag not present");
+globals:
+- id: last_tag_uid
+  type: std::string
+  initial_value: '""'
+- id: last_tag_ms
+  type: uint32_t
+  initial_value: "0"
+- id: skip_send
+  type: bool
+  initial_value: "false"

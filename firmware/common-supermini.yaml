@@ -59,9 +59,19 @@ esphome:
                   !id(bambu_ip_address).state.empty() &&
                   !id(bambu_serial_number).state.empty();
         then:
-        - logger.log:
-            level: info
-            format: "Printer set; connecting only when sending a filament"
+        - if:
+            condition:
+              lambda: 'return ${mqtt_keep_connected};'
+            then:
+            - logger.log:
+                level: info
+                format: "Connecting to Bambu printer"
+            - mqtt.enable:
+                id: bambu_mqtt
+            else:
+            - logger.log:
+                level: info
+                format: "Printer set; connecting only when sending a filament"
         else:
         - logger.log:
             level: info
